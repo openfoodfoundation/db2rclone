@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0]
+
 - An empty `database:` key is treated as no overrides instead of crashing.
 - `dump_options` must be a list; a single string gets a clear error.
 - `dump_command` and `restore_command` may include arguments
