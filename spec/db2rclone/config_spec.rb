@@ -122,6 +122,16 @@ RSpec.describe Db2Rclone::Config do
   end
 
   describe "required keys" do
+    it "treats an empty bucket (e.g. from an unset ENV variable) as " \
+       "missing, instead of listing the whole remote" do
+      ["", "  ", nil].each do |bucket|
+        config = described_class.new({ "bucket" => bucket })
+
+        expect { config.bucket }
+          .to raise_error(Db2Rclone::Error, /Missing 'bucket'.*ENV/)
+      end
+    end
+
     it "raises a helpful error when bucket or rclone is missing" do
       config = described_class.new({})
 

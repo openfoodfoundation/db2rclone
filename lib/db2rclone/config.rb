@@ -46,11 +46,16 @@ module Db2Rclone
 
     private
 
+    # An empty value counts as missing. It typically comes from ERB
+    # reading an unset ENV variable (`bucket: <%= ENV["BUCKET"] %>`), and
+    # an empty bucket would point rclone at the root of the remote, where
+    # it lists *all buckets* (S3: s3:ListAllMyBuckets) instead of backups.
     def required(key)
-      @attributes.fetch(key) do
-        raise Error, "Missing '#{key}' in the db2rclone.yml section " \
-                     "for this environment"
-      end
+      value = @attributes[key]
+      return value unless value.nil? || value.to_s.strip.empty?
+
+      raise Error, "Missing '#{key}' in the db2rclone.yml section " \
+                   "for this environment (is the ENV variable it reads set?)"
     end
 
     # A key left empty in YAML (`retention:`) arrives as nil and a
