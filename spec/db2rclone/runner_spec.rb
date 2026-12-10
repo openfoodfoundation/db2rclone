@@ -208,4 +208,30 @@ RSpec.describe Db2Rclone::Runner do
       expect(out.string).to include "2026-07-15 04:30 UTC"
     end
   end
+
+  describe "an adapter without a dump handler" do
+    let(:config) do
+      Db2Rclone::Config.new(
+        { "bucket" => "backups", "rclone" => { "type" => "s3" } },
+        app_database: { "adapter" => "sqlite3", "database" => "app" },
+      )
+    end
+    subject(:runner) do
+      described_class.new(config, rclone: rclone, retention: retention,
+                                  shell: shell, out: out)
+    end
+
+    it "can still list and prune, which never touch the database" do
+      allow(rclone).to receive(:entries).and_return([])
+      allow(retention).to receive(:prunable).and_return([])
+
+      expect { runner.list }.not_to raise_error
+      expect(runner.prune).to eq []
+    end
+
+    it "fails clearly on backup" do
+      expect { runner.backup }
+        .to raise_error(Db2Rclone::Error, /No handler for adapter "sqlite3"/)
+    end
+  end
 end

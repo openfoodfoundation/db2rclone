@@ -20,6 +20,9 @@ module Db2Rclone
       # statement to stderr — potentially megabytes of row data. Keep
       # only the tail, which carries the actual "ERROR ..." line.
       # tail consumes all input, so mysql never dies from SIGPIPE.
+      # It runs inside the pipeline (not as a process substitution,
+      # which bash doesn't wait for), so the error is printed before the
+      # command returns and pipefail still reports mysql's failure.
       STDERR_TAIL_BYTES = 2048
 
       def initialize(database, dump_options = nil, shell: Shell)
@@ -31,7 +34,7 @@ module Db2Rclone
       def dump(target)
         with_defaults_file do |cnf|
           @shell.pipe({},
-                      [dump_command, "--defaults-extra-file=#{cnf}",
+                      [*dump_command, "--defaults-extra-file=#{cnf}",
                        *@options, *compatibility_options,
                        @db.fetch("database")].shelljoin,
                       "gzip > #{target.shellescape}")
@@ -51,9 +54,10 @@ module Db2Rclone
         with_defaults_file do |cnf|
           @shell.pipe({},
                       "gunzip -c #{path.shellescape}",
-                      [restore_command, "--defaults-extra-file=#{cnf}",
-                       @db.fetch("database")].shelljoin +
-                      " 2> >(tail -c #{STDERR_TAIL_BYTES} >&2)")
+                      "{ " + [*restore_command,
+                              "--defaults-extra-file=#{cnf}",
+                              @db.fetch("database")].shelljoin +
+                      " 2>&1 >&3 | tail -c #{STDERR_TAIL_BYTES} >&2; } 3>&1")
         end
       end
 
@@ -63,17 +67,19 @@ module Db2Rclone
       # every other character set, so dumping with it never loses data.
       DEFAULT_CHARSET = "utf8mb4"
 
+      # Commands are word lists: a configured command may carry its own
+      # arguments (e.g. "nice -n 19 mysqldump"), split like a shell would.
       def dump_command
-        @db["dump_command"] ||
-          (@shell.available?("mariadb-dump") ? "mariadb-dump" : "mysqldump")
+        Handlers.command_words(@db["dump_command"]) ||
+          [@shell.available?("mariadb-dump") ? "mariadb-dump" : "mysqldump"]
       end
 
       # Prefer MariaDB's own client, like dump_command does: MariaDB 11
       # deprecates the "mysql" name, and MariaDB dumps start with a
       # sandbox-mode line that Oracle's mysql client rejects.
       def restore_command
-        @db["restore_command"] ||
-          (@shell.available?("mariadb") ? "mariadb" : "mysql")
+        Handlers.command_words(@db["restore_command"]) ||
+          [@shell.available?("mariadb") ? "mariadb" : "mysql"]
       end
 
       # Oracle's mysqldump 8+ dumps optimizer histograms by querying
@@ -93,7 +99,7 @@ module Db2Rclone
       end
 
       def supports_column_statistics?
-        @shell.capture({}, [dump_command, "--no-defaults", "--help"])
+        @shell.capture({}, [*dump_command, "--no-defaults", "--help"])
               .include?("column-statistics")
       rescue CommandFailed
         false

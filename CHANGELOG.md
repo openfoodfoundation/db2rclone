@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- An empty `database:` key is treated as no overrides instead of crashing.
+- `dump_options` must be a list; a single string gets a clear error.
+- `dump_command` and `restore_command` may include arguments
+  (e.g. `nice -n 19 pg_dump`); PostgreSQL now honours `restore_command`.
+- PostgreSQL no longer forces `-p 5432` without a configured port, so
+  `PGPORT` and libpq service files work.
+- MySQL restore errors are printed before the task finishes.
+- `list` and `prune` work even for adapters without a dump handler.
+
 ## [0.1.0]
 
 - Initial release: backup, list, prune, and restore tasks for

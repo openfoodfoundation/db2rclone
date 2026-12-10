@@ -26,7 +26,8 @@ module Db2Rclone
 
       def dump(target)
         @shell.pipe(pg_env,
-                    [@db["dump_command"] || "pg_dump", *connection_args,
+                    [*(Handlers.command_words(@db["dump_command"]) ||
+                       ["pg_dump"]), *connection_args,
                      *@options, @db.fetch("database")].shelljoin,
                     "gzip > #{target.shellescape}")
       end
@@ -44,7 +45,8 @@ module Db2Rclone
         strict_args = ["--set", "ON_ERROR_STOP=1", "--single-transaction"]
         @shell.pipe(pg_env,
                     "gunzip -c #{path.shellescape}",
-                    ["psql", *connection_args, "--quiet",
+                    [*(Handlers.command_words(@db["restore_command"]) ||
+                       ["psql"]), *connection_args, "--quiet",
                      "--output", "/dev/null",
                      *(strict ? strict_args : []),
                      "-d", @db.fetch("database")].shelljoin)
@@ -60,6 +62,9 @@ module Db2Rclone
       # (honouring peer authentication). A host that is a directory path
       # selects a specific socket directory — psql handles that natively.
       #
+      # Without a port, -p is left out so libpq picks one itself (5432,
+      # or PGPORT / a service file if set) instead of being overridden.
+      #
       # --no-password: never prompt. A missing or wrong password must fail
       # the (usually unattended) job, not wait for keyboard input.
       # ~/.pgpass and peer authentication still work.
@@ -68,7 +73,7 @@ module Db2Rclone
         host = @db["host"]
         port = @db["port"].to_s
         args += ["-h", host.to_s] unless host.to_s.empty?
-        args += ["-p", port.empty? ? "5432" : port]
+        args += ["-p", port] unless port.empty?
         args += ["-U", @db["username"].to_s] unless @db["username"].to_s.empty?
         args + ["--no-password"]
       end

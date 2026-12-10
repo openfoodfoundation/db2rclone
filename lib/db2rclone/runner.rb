@@ -11,7 +11,7 @@ module Db2Rclone
                    shell: Shell, out: $stdout)
       @config = config
       @rclone = rclone || Rclone.new(config)
-      @handler = handler || Handlers.for(config.database, config.dump_options)
+      @handler = handler
       @retention = retention || Retention.from(config)
       @shell = shell
       @out = out
@@ -52,7 +52,7 @@ module Db2Rclone
       Dir.mktmpdir do |dir|
         local = File.join(dir, filename)
         log "Dumping #{@config.database.fetch("database")} ..."
-        @handler.dump(local)
+        handler.dump(local)
 
         log "Uploading #{filename} (#{size_mb(local)} MB) " \
             "to #{@rclone.remote_path} ..."
@@ -123,9 +123,9 @@ module Db2Rclone
         if legacy?(key)
           log "#{key} was made by db2fog; restoring it the way db2fog " \
               "did (not in a transaction, continuing past errors)."
-          @handler.restore(local, strict: false)
+          handler.restore(local, strict: false)
         else
-          @handler.restore(local)
+          handler.restore(local)
         end
       end
       log "Done."
@@ -136,6 +136,12 @@ module Db2Rclone
     end
 
     private
+
+    # Built on first use: list and prune never touch the database, so
+    # they must work even when the adapter has no dump handler.
+    def handler
+      @handler ||= Handlers.for(@config.database, @config.dump_options)
+    end
 
     def latest_key
       entry = @rclone.entries.first or
