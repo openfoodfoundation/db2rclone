@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "tempfile"
+require "zlib"
+
 RSpec.describe Db2Rclone::Handlers::MySQL do
   let(:shell) { FakeShell.new(available_binaries: []) }
   let(:database) do
@@ -139,7 +142,7 @@ RSpec.describe Db2Rclone::Handlers::MySQL do
       call = shell.pipes.last
       expect(call.stages[0]).to eq "gunzip -c /tmp/a.sql.gz"
       expect(call.stages[1]).to match(
-        %r{\Amysql --defaults-extra-file\\=\S+\.cnf shop 2> >\(tail -c \d+ >&2\)\z},
+        %r{\A\{ mysql --defaults-extra-file\\=\S+\.cnf shop 2>&1 >&3 \| tail -c \d+ >&2; \} 3>&1\z},
       )
     end
 
@@ -148,7 +151,7 @@ RSpec.describe Db2Rclone::Handlers::MySQL do
 
       handler.restore("/tmp/a.sql.gz")
 
-      expect(shell.pipes.last.stages[1]).to start_with "mariadb "
+      expect(shell.pipes.last.stages[1]).to start_with "{ mariadb "
     end
 
     it "honours an explicit restore_command" do
@@ -159,7 +162,55 @@ RSpec.describe Db2Rclone::Handlers::MySQL do
 
       handler.restore("/tmp/a.sql.gz")
 
-      expect(shell.pipes.last.stages[1]).to start_with "/opt/mysql/bin/mysql "
+      expect(shell.pipes.last.stages[1])
+        .to start_with "{ /opt/mysql/bin/mysql "
+    end
+
+    it "prints mysql's error tail before returning and keeps its exit " \
+       "status (a real bash run)" do
+      handler = described_class.new(
+        database.merge("restore_command" =>
+                         "bash -c 'cat >/dev/null; echo ERROR-tail >&2; " \
+                         "exit 7' restore"),
+        nil, shell: Db2Rclone::Shell
+      )
+      Tempfile.create(["backup", ".sql.gz"]) do |file|
+        file.write(Zlib.gzip("SELECT 1;"))
+        file.flush
+
+        expect {
+          expect { handler.restore(file.path) }
+            .to raise_error(Db2Rclone::CommandFailed)
+        }.to output(/ERROR-tail/).to_stderr_from_any_process
+      end
+    end
+  end
+
+  describe "configured commands with arguments" do
+    it "splits dump_command into words instead of quoting it as one" do
+      handler = described_class.new(
+        database.merge("dump_command" => "nice -n 19 mysqldump"),
+        nil, shell: shell
+      )
+
+      handler.dump("/tmp/backup.sql.gz")
+
+      expect(shell.pipes.last.stages.first)
+        .to start_with "nice -n 19 mysqldump --defaults-extra-file"
+      expect(shell.captures.last.stages)
+        .to eq ["nice", "-n", "19", "mysqldump", "--no-defaults", "--help"]
+    end
+
+    it "splits restore_command into words" do
+      handler = described_class.new(
+        database.merge("restore_command" => "nice mariadb"),
+        nil, shell: shell
+      )
+
+      handler.restore("/tmp/a.sql.gz")
+
+      expect(shell.pipes.last.stages[1])
+        .to start_with "{ nice mariadb --defaults-extra-file"
     end
   end
 

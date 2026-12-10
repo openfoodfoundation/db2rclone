@@ -21,8 +21,9 @@
 #   database:
 #     host: replica.internal      # dump from a replica, not the primary
 #     socket: /run/mysqld/mysqld.sock  # MySQL/MariaDB via Unix socket
-#     dump_command: mariadb-dump  # override autodetected dump binary
-#     restore_command: mysql      # override autodetected restore client
+#     dump_command: mariadb-dump  # override the dump program; may carry
+#                                 # arguments, e.g. "nice -n 19 pg_dump"
+#     restore_command: mysql      # override the restore client (mysql/psql)
 #     encoding: utf8mb4           # MySQL dump charset (default: utf8mb4)
 #
 # For PostgreSQL over a Unix socket, omit `host` (libpq default socket,

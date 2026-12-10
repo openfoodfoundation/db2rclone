@@ -119,6 +119,21 @@ environment variables.
 
 ### Dump options
 
+`dump_options:` must be a YAML list, one flag per line:
+
+```yaml
+production:
+  dump_options:
+    - "--single-transaction"
+    - "--quick"
+    - "--routines"
+```
+
+The dump and restore programs can be overridden in the `database:`
+section with `dump_command:` and `restore_command:`. Both are split into
+words like a shell would, so they may carry arguments, e.g.
+`dump_command: nice -n 19 pg_dump`.
+
 The flags passed to the dump tool can be overridden with
 `dump_options:`.
 

@@ -96,6 +96,46 @@ RSpec.describe Db2Rclone::Config do
     end
   end
 
+  describe "#database with an empty `database:` key" do
+    it "treats it as no overrides" do
+      config = described_class.new({ "database" => nil },
+                                   app_database: { database: "app" })
+
+      expect(config.database).to eq("database" => "app")
+    end
+
+    it "rejects a value that isn't a mapping" do
+      config = described_class.new({ "database" => "replica" })
+
+      expect { config.database }
+        .to raise_error(Db2Rclone::Error, /'database'.*mapping/)
+    end
+  end
+
+  describe "#dump_options" do
+    it "accepts a list of flags" do
+      config = described_class.new({ "dump_options" => ["--quick"] })
+
+      expect(config.dump_options).to eq ["--quick"]
+    end
+
+    it "rejects a single string, with a hint to write a list" do
+      config = described_class.new(
+        { "dump_options" => "--single-transaction --quick" },
+      )
+
+      expect { config.dump_options }
+        .to raise_error(Db2Rclone::Error, /'dump_options'.*list/)
+    end
+
+    it "rejects a list with non-string entries" do
+      config = described_class.new({ "dump_options" => ["--quick", 1] })
+
+      expect { config.dump_options }
+        .to raise_error(Db2Rclone::Error, /'dump_options'/)
+    end
+  end
+
   describe "#name" do
     it "defaults to the database name" do
       config = described_class.new({}, app_database: { database: "shop" })

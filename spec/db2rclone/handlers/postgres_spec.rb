@@ -42,12 +42,24 @@ RSpec.describe Db2Rclone::Handlers::Postgres do
       expect(shell.pipes.last.stages.first).to include "--schema\\=public shop"
     end
 
-    it "defaults the port to 5432" do
+    it "omits -p without a port, so libpq (or PGPORT) picks it" do
       handler = described_class.new(database.except("port"), nil, shell: shell)
 
       handler.dump("/tmp/backup.sql.gz")
 
-      expect(shell.pipes.last.stages.first).to include "-p 5432"
+      expect(shell.pipes.last.stages.first).not_to match(/ -p /)
+    end
+
+    it "splits a configured dump_command into words" do
+      handler = described_class.new(
+        database.merge("dump_command" => "nice -n 19 /usr/lib/postgresql/18/bin/pg_dump"),
+        nil, shell: shell
+      )
+
+      handler.dump("/tmp/backup.sql.gz")
+
+      expect(shell.pipes.last.stages.first)
+        .to start_with "nice -n 19 /usr/lib/postgresql/18/bin/pg_dump -h "
     end
 
     it "omits -h without a host, so libpq uses its Unix socket" do
@@ -59,7 +71,7 @@ RSpec.describe Db2Rclone::Handlers::Postgres do
 
       dump = shell.pipes.last.stages.first
       expect(dump).not_to include "-h"
-      expect(dump).to include "-p 5432"
+      expect(dump).not_to match(/ -p /)
     end
 
     it "accepts a socket directory as host" do
@@ -110,12 +122,24 @@ RSpec.describe Db2Rclone::Handlers::Postgres do
   end
 
   it "treats an empty port (e.g. from an unset ENV in database.yml) as " \
-     "the default" do
+     "no port" do
     handler = described_class.new(database.merge("port" => ""), nil,
                                   shell: shell)
 
     handler.dump("/tmp/backup.sql.gz")
 
-    expect(shell.pipes.last.stages.first).to include "-p 5432 "
+    expect(shell.pipes.last.stages.first).not_to match(/ -p /)
+  end
+
+  it "honours a restore_command, split into words" do
+    handler = described_class.new(
+      database.merge("restore_command" => "/usr/lib/postgresql/18/bin/psql"),
+      nil, shell: shell
+    )
+
+    handler.restore("/tmp/a.sql.gz")
+
+    expect(shell.pipes.last.stages.last)
+      .to start_with "/usr/lib/postgresql/18/bin/psql -h "
   end
 end

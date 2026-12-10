@@ -31,7 +31,19 @@ module Db2Rclone
     def prefix = @attributes["prefix"].to_s
     def rclone = hash_setting("rclone", required("rclone"))
     def retention = hash_setting("retention", @attributes["retention"] || {})
-    def dump_options = @attributes["dump_options"]
+
+    # A list of command-line flags for the dump tool, or nil for the
+    # handler's defaults. A single string would be passed on as one
+    # argument (or crash), so reject anything but a list of strings.
+    def dump_options
+      options = @attributes["dump_options"]
+      return nil if options.nil?
+      return options if options.is_a?(Array) && options.all?(String)
+
+      raise Error, "'dump_options' in db2rclone.yml must be a list of " \
+                   "flags (one per line, each starting with '- '), got " \
+                   "#{options.inspect}"
+    end
 
     # Backup files are named "#{name}-#{timestamp}.sql.gz". List and
     # prune only consider backups with this name, so several apps can
@@ -41,7 +53,8 @@ module Db2Rclone
     end
 
     def database
-      stringify(@app_database).merge(@attributes.fetch("database", {}))
+      overrides = hash_setting("database", @attributes["database"] || {})
+      stringify(@app_database).merge(overrides)
     end
 
     private
