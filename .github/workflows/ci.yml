@@ -78,7 +78,7 @@ jobs:
       - name: Install rclone and database clients
         run: |
           sudo apt-get update
-          sudo apt-get install -y rclone mysql-client postgresql-client-18
+          sudo apt-get install -y --no-upgrade rclone mysql-client postgresql-client-18
           # Match the postgres:18 service. A newer pg_dump writes settings
           # an older server rejects, and an older one refuses to dump a
           # newer server; Ubuntu's pg_dump wrapper picks the newest client.
@@ -87,6 +87,7 @@ jobs:
       - name: Show client versions
         run: |
           rclone version | head -1
+          mysqldump --version
           pg_dump --version
           psql --version
 
